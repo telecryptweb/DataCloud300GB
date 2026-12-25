@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CloudBox 300 ГБ — Защищённое облако</title>
+    <style>
+        :root {
+            --bg-main: #f4f7fb;
+            --bg-card: #ffffff;
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --text-main: #1e293b;
+            --text-muted: #64748b;
+            --border: #e2e8f0;
+            --danger: #ef4444;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        body { background-color: var(--bg-main); color: var(--text-main); display: flex; min-height: 100vh; }
+        .auth-overlay {
+            position: fixed; inset: 0; background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(6px);
+            display: flex; align-items: center; justify-content: center; z-index: 999; padding: 16px;
+        }
+        .auth-card {
+            background: var(--bg-card); padding: 32px; border-radius: 18px; width: 100%; max-width: 380px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25); display: flex; flex-direction: column; gap: 16px; text-align: center;
+        }
+        .auth-title { font-size: 22px; font-weight: 700; color: var(--primary); }
+        .auth-subtitle { font-size: 13px; color: var(--text-muted); }
+        .auth-input { width: 100%; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; font-size: 15px; outline: none; }
+        .auth-input:focus { border-color: var(--primary); }
+        .auth-error { color: var(--danger); font-size: 13px; display: none; }
+        .app-wrapper { display: none; width: 100%; min-height: 100vh; }
+        .app-wrapper.unlocked { display: flex; }
+        .sidebar {
+            width: 280px; background: var(--bg-card); border-right: 1px solid var(--border);
+            padding: 24px 16px; display: flex; flex-direction: column; gap: 20px;
+        }
+        .logo { font-size: 20px; font-weight: 700; color: var(--primary); display: flex; align-items: center; gap: 8px; padding-left: 8px; }
+        .role-badge { font-size: 11px; padding: 3px 8px; border-radius: 6px; font-weight: 600; align-self: flex-start; margin-left: 8px; }
+        .role-admin { background: #fef3c7; color: #b45309; }
+        .role-guest { background: #e0f2fe; color: #0369a1; }
+        .upload-btn {
+            background: var(--primary); color: white; border: none; padding: 14px 20px; border-radius: 12px;
+            font-size: 15px; font-weight: 600; cursor: pointer; transition: background 0.2s;
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.2);
+        }
+        .upload-btn:hover { background: var(--primary-hover); }
+        .upload-btn:disabled { background: #94a3b8; cursor: not-allowed; }
+        .nav-menu { display: flex; flex-direction: column; gap: 6px; }
+        .nav-item {
+            padding: 10px 14px; border-radius: 8px; cursor: pointer; color: var(--text-muted);
+            font-weight: 500; display: flex; align-items: center; gap: 10px; transition: 0.15s;
+        }
+        .nav-item:hover, .nav-item.active { background: #eff6ff; color: var(--primary); }
+        .storage-box { margin-top: auto; background: var(--bg-main); padding: 16px; border-radius: 12px; display: flex; flex-direction: column; gap: 8px; }
+        .storage-title { font-size: 13px; font-weight: 600; display: flex; justify-content: space-between; }
+        .progress-bar { width: 100%; height: 6px; background: #cbd5e1; border-radius: 4px; overflow: hidden; }
+        .progress-fill { height: 100%; background: var(--primary); width: 0%; transition: width 0.3s; }
+        .storage-text { font-size: 12px; color: var(--text-muted); }
+        .nodes-list { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; border-top: 1px solid var(--border); padding-top: 8px; }
+        .node-mini { font-size: 11px; color: var(--text-muted); display: flex; justify-content: space-between; }
+        .main-content { flex: 1; padding: 24px 32px; display: flex; flex-direction: column; gap: 20px; }
+        .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+        .search-input { flex: 1; min-width: 220px; max-width: 450px; padding: 12px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-card); font-size: 14px; outline: none; }
+        .search-input:focus { border-color: var(--primary); }
+        .topbar-actions { display: flex; gap: 8px; }
+        .btn-outline { padding: 11px 16px; border: 1px solid var(--border); background: var(--bg-card); border-radius: 10px; font-size: 14px; font-weight: 500; cursor: pointer; }
+        .btn-outline:hover { background: var(--bg-main); }
+        .drop-zone { border: 2px dashed #cbd5e1; border-radius: 16px; padding: 24px; text-align: center; background: rgba(255, 255, 255, 0.7); color: var(--text-muted); cursor: pointer; transition: 0.2s; }
+        .drop-zone.dragover { border-color: var(--primary); background: #eff6ff; color: var(--primary); }
+        .status-bar { display: none; background: #eff6ff; border: 1px solid #bfdbfe; color: var(--primary); padding: 12px 16px; border-radius: 10px; font-size: 14px; font-weight: 500; }
+        .files-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+        .file-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+        .file-preview { height: 110px; background: var(--bg-main); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 38px; }
+        .file-name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .file-meta { font-size: 12px; color: var(--text-muted); display: flex; justify-content: space-between; align-items: center; }
+        .node-badge { font-size: 11px; background: #f1f5f9; color: #475569; padding: 2px 6px; border-radius: 4px; }
+        .file-actions { display: flex; gap: 8px; margin-top: 4px; }
+        .btn-small { flex: 1; padding: 6px 10px; border: 1px solid var(--border); background: var(--bg-card); border-radius: 6px; font-size: 12px; cursor: pointer; }
+        .btn-small:hover { background: var(--bg-main); }
+        .btn-delete { color: var(--danger); border-color: #fecaca; }
+        .btn-delete:hover { background: #fef2f2; }
+        .empty-state { grid-column: 1 / -1; text-align: center; padding: 40px; color: var(--text-muted); }
+        .modal { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.7); align-items: center; justify-content: center; z-index: 200; padding: 16px; }
+        .modal.open { display: flex; }
+        .modal-content { background: white; padding: 24px; border-radius: 16px; max-width: 420px; width: 100%; display: flex; flex-direction: column; gap: 14px; }
+        .field-group { display: flex; flex-direction: column; gap: 6px; text-align: left; }
+        .field-group label { font-size: 13px; font-weight: 600; color: var(--text-main); }
+        @media (max-width: 768px) {
+            .app-wrapper.unlocked { flex-direction: column; }
+            .sidebar { width: 100%; border-right: none; border-bottom: 1px solid var(--border); }
+        }
+    </style>
+</head>
+<body>
+    <div class="auth-overlay" id="authOverlay">
+        <div class="auth-card">
+            <div class="auth-title">☁️ CloudBox 300 ГБ</div>
+            <div class="auth-subtitle">Введите общий пароль или пароль администратора</div>
+            <input type="password" class="auth-input" id="loginPasswordInput" placeholder="Пароль доступа..." onkeydown="if(event.key==='Enter') handleLogin()">
+            <div class="auth-error" id="authError">Неверный пароль</div>
+            <button class="upload-btn" id="loginBtn" onclick="handleLogin()">Войти в облако</button>
+        </div>
+    </div>
+
+    <div class="app-wrapper" id="appWrapper">
+        <aside class="sidebar">
+            <div class="logo">☁️ CloudBox 300 ГБ</div>
+            <div class="role-badge" id="roleBadge"></div>
+            <input type="file" id="fileInput" multiple hidden>
+            <button class="upload-btn" id="uploadBtn" onclick="document.getElementById('fileInput').click()">+ Загрузить в облако</button>
+            <nav class="nav-menu">
+                <div class="nav-item active" data-filter="all">📁 Все файлы</div>
+                <div class="nav-item" data-filter="image">🖼️ Изображения</div>
+                <div class="nav-item" data-filter="video">🎬 Видео</div>
+                <div class="nav-item" data-filter="archive">📦 Архивы</div>
+                <div class="nav-item" data-filter="other">📄 Документы</div>
+                <div class="nav-item" id="adminPwdMenu" style="display: none;" onclick="openPasswordModal()">🔑 Управление паролями</div>
+            </nav>
+            <div class="storage-box">
+                <div class="storage-title"><span>Общий пул (3 узла)</span><span id="storagePercent">0%</span></div>
+                <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+                <div class="storage-text" id="storageText">0 Б из 300 ГБ</div>
+                <div class="nodes-list" id="nodesList"></div>
+            </div>
+        </aside>
+
+        <main class="main-content">
+            <div class="topbar">
+                <input type="text" class="search-input" id="searchInput" placeholder="Поиск по названию файла...">
+                <div class="topbar-actions">
+                    <button class="btn-outline" onclick="syncAllAccounts()">🔄 Обновить</button>
+                    <button class="btn-outline" onclick="logout()">🚪 Выйти</button>
+                </div>
+            </div>
+            <div class="status-bar" id="statusBar"></div>
+            <div class="drop-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+                Перетащите файлы сюда или нажмите для выбора — система сама распределит их по дискам
+            </div>
+            <div class="files-grid" id="filesGrid"></div>
+        </main>
+    </div>
+
+    <div class="modal" id="passwordModal">
+        <div class="modal-content">
+            <h3>🔑 Управление паролями облака</h3>
+            <p style="font-size: 12px; color: var(--text-muted);">Новые пароли сохраняются на сервере и сразу применяются для всех устройств.</p>
+            <div class="field-group">
+                <label>Общий пароль (для всех пользователей):</label>
+                <input type="text" class="auth-input" id="newSharedPwd">
+            </div>
+            <div class="field-group">
+                <label>Ваш личный пароль (администратор):</label>
+                <input type="text" class="auth-input" id="newAdminPwd">
+            </div>
+            <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 8px;">
+                <button class="btn-outline" onclick="closePasswordModal()">Отмена</button>
+                <button class="upload-btn" style="padding: 10px 18px;" id="savePwdBtn" onclick="savePasswordsToCloud()">Сохранить</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const WORKER_URL = "https://tight-resonance-3058.telecryptverifyemail.workers.dev";
+
+        let sessionPassword = "";
+        let userRole = null;
+        let allFiles = [];
+        let currentFilter = 'all';
+        let searchQuery = '';
+
+        async function handleLogin() {
+            const input = document.getElementById('loginPasswordInput');
+            const errEl = document.getElementById('authError');
+            const btn = document.getElementById('loginBtn');
+            const entered = input.value.trim();
+            if (!entered) return;
+
+            btn.disabled = true;
+            btn.textContent = "Проверка...";
+            errEl.style.display = "none";
+
+            try {
+                const res = await fetch(`${WORKER_URL}/api/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ password: entered })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.ok) {
+                    errEl.style.display = "block";
+                    input.value = "";
+                } else {
+                    sessionPassword = entered;
+                    userRole = data.role;
+                    unlockApp();
+                }
+            } catch (e) {
+                alert("Ошибка соединения с Cloudflare Worker.");
+            }
+            btn.disabled = false;
+            btn.textContent = "Войти в облако";
+        }
+
+        function unlockApp() {
+            document.getElementById('authOverlay').style.display = 'none';
+            document.getElementById('appWrapper').classList.add('unlocked');
+            const badge = document.getElementById('roleBadge');
+            const adminMenu = document.getElementById('adminPwdMenu');
+            if (userRole === 'admin') {
+                badge.textContent = "👑 Администратор";
+                badge.className = "role-badge role-admin";
+                adminMenu.style.display = "flex";
+            } else {
+                badge.textContent = "👥 Общий доступ";
+                badge.className = "role-badge role-guest";
+                adminMenu.style.display = "none";
+            }
+            syncAllAccounts();
+        }
+
+        function logout() {
+            sessionPassword = "";
+            userRole = null;
+            allFiles = [];
+            document.getElementById('filesGrid').innerHTML = '';
+            document.getElementById('loginPasswordInput').value = '';
+            document.getElementById('appWrapper').classList.remove('unlocked');
+            document.getElementById('authOverlay').style.display = 'flex';
+        }
+
+        async function openPasswordModal() {
+            if (userRole !== 'admin') return;
+            try {
+                const res = await fetch(`${WORKER_URL}/api/passwords`, {
+                    headers: { 'X-Cloud-Password': sessionPassword }
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    document.getElementById('newSharedPwd').value = data.shared;
+                    document.getElementById('newAdminPwd').value = data.admin;
+                }
+            } catch (e) {}
+            document.getElementById('passwordModal').classList.add('open');
+        }
+
+        function closePasswordModal() {
+            document.getElementById('passwordModal').classList.remove('open');
+        }
+
+        async function savePasswordsToCloud() {
+            const newShared = document.getElementById('newSharedPwd').value.trim();
+            const newAdmin = document.getElementById('newAdminPwd').value.trim();
+            const btn = document.getElementById('savePwdBtn');
+            btn.disabled = true;
+            btn.textContent = "Сохранение...";
+
+            try {
+                const res = await fetch(`${WORKER_URL}/api/passwords`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Cloud-Password': sessionPassword
+                    },
+                    body: JSON.stringify({ shared: newShared, admin: newAdmin })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || "Ошибка");
+                sessionPassword = newAdmin;
+                closePasswordModal();
+                alert("Пароли успешно обновлены!");
+            } catch (err) {
+                alert(err.message);
+            }
+            btn.disabled = false;
+            btn.textContent = "Сохранить";
+        }
+
+        async function syncAllAccounts() {
+            showStatus('Синхронизация облачных дисков...');
+            try {
+                const res = await fetch(`${WORKER_URL}/api/files`, {
+                    headers: { 'X-Cloud-Password': sessionPassword }
+                });
+                if (!res.ok) throw new Error("Ошибка синхронизации");
+                const data = await res.json();
+                allFiles = data.files || [];
+                updateStorageUI(data.nodes || [], data.totalUsed || 0, data.totalCapacity || 1);
+                renderFiles();
+            } catch (err) {
+                alert(err.message);
+            }
+            hideStatus();
+        }
+
+        document.getElementById('fileInput').addEventListener('change', (e) => {
+            uploadFiles(e.target.files);
+            e.target.value = '';
+        });
+
+        const dropZone = document.getElementById('dropZone');
+        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+            uploadFiles(e.dataTransfer.files);
+        });
+
+        async function uploadFiles(fileList) {
+            const files = Array.from(fileList);
+            if (!files.length) return;
+            document.getElementById('uploadBtn').disabled = true;
+
+            for (const file of files) {
+                try {
+                    showStatus(`[1/3] Хеширование "${file.name}"...`);
+                    const oid = await computeSHA256(file);
+
+                    showStatus(`[2/3] Запрос слота загрузки для "${file.name}"...`);
+                    const initRes = await fetch(`${WORKER_URL}/api/upload/init`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-Cloud-Password': sessionPassword
+                        },
+                        body: JSON.stringify({
+                            filename: file.name,
+                            size: file.size,
+                            oid: oid
+                        })
+                    });
+
+                    const initData = await initRes.json();
+                    if (!initRes.ok) throw new Error(initData.error || `HTTP ${initRes.status}`);
+
+                    if (initData.uploadAction) {
+                        showStatus(`[3/3] Отправка "${file.name}" (${formatBytes(file.size)}) на ${initData.label}...`);
+                        const upRes = await fetch(initData.uploadAction.href, {
+                            method: 'PUT',
+                            headers: initData.uploadAction.header || {},
+                            body: file
+                        });
+                        if (!upRes.ok) {
+                            throw new Error(`Ошибка передачи в хранилище: HTTP ${upRes.status}`);
+                        }
+                    }
+
+                    showStatus(`Регистрация "${file.name}" в облаке...`);
+                    const commitRes = await fetch(`${WORKER_URL}/api/upload/commit`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-Cloud-Password': sessionPassword
+                        },
+                        body: JSON.stringify({
+                            nodeIndex: initData.nodeIndex,
+                            filename: file.name,
+                            size: file.size,
+                            oid: oid,
+                            verifyUrl: initData.verifyUrl,
+                            verifyHeader: initData.verifyHeader
+                        })
+                    });
+
+                    const commitData = await commitRes.json();
+                    if (!commitRes.ok) throw new Error(commitData.error || "Ошибка регистрации файла");
+                } catch (err) {
+                    alert(`Ошибка при загрузке "${file.name}": ${err.message}`);
+                }
+            }
+
+            document.getElementById('uploadBtn').disabled = false;
+            await syncAllAccounts();
+        }
+
+        function downloadFile(nodeIndex, filename) {
+            const url = `${WORKER_URL}/api/download/${nodeIndex}/${encodeURIComponent(filename)}?pwd=${encodeURIComponent(sessionPassword)}`;
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+        }
+
+        async function deleteFile(nodeIndex, filename) {
+            if (!confirm(`Удалить файл "${filename}"?`)) return;
+            showStatus(`Удаление "${filename}"...`);
+            try {
+                const res = await fetch(`${WORKER_URL}/api/delete`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Cloud-Password': sessionPassword
+                    },
+                    body: JSON.stringify({ nodeIndex, filename })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || "Ошибка удаления");
+                await syncAllAccounts();
+            } catch (err) {
+                alert(err.message);
+                hideStatus();
+            }
+        }
+
+        function updateStorageUI(nodes, totalUsed, totalCapacity) {
+            const percent = Math.min(100, (totalUsed / totalCapacity) * 100).toFixed(1);
+            document.getElementById('progressFill').style.width = percent + '%';
+            document.getElementById('storagePercent').textContent = percent + '%';
+            document.getElementById('storageText').textContent = `Занято ${formatBytes(totalUsed)} из 300 ГБ`;
+            document.getElementById('nodesList').innerHTML = nodes.map(n => `
+                <div class="node-mini"><span>${n.label}</span><span>${formatBytes(n.used)} / 100 ГБ</span></div>
+            `).join('');
+        }
+
+        function renderFiles() {
+            const grid = document.getElementById('filesGrid');
+            grid.innerHTML = '';
+            const filtered = allFiles.filter(f => {
+                if (!f.name.toLowerCase().includes(searchQuery.toLowerCase())) return false;
+                const ext = f.name.split('.').pop().toLowerCase();
+                if (currentFilter === 'image') return ['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext);
+                if (currentFilter === 'video') return ['mp4', 'mkv', 'avi', 'mov', 'webm'].includes(ext);
+                if (currentFilter === 'archive') return ['zip', 'rar', '7z', 'tar', 'gz'].includes(ext);
+                if (currentFilter === 'other') return !['jpg', 'jpeg', 'png', 'gif', 'webp', 'mp4', 'mkv', 'avi', 'mov', 'webm', 'zip', 'rar', '7z', 'tar', 'gz'].includes(ext);
+                return true;
+            });
+
+            if (filtered.length === 0) {
+                grid.innerHTML = '<div class="empty-state">Файлы не найдены. Загрузите первый файл в облако!</div>';
+                return;
+            }
+
+            filtered.forEach(file => {
+                const card = document.createElement('div');
+                card.className = 'file-card';
+
+                const preview = document.createElement('div');
+                preview.className = 'file-preview';
+                preview.textContent = getIconByName(file.name);
+
+                const nameEl = document.createElement('div');
+                nameEl.className = 'file-name';
+                nameEl.title = file.name;
+                nameEl.textContent = file.name;
+
+                const metaEl = document.createElement('div');
+                metaEl.className = 'file-meta';
+                metaEl.innerHTML = `<span>${formatBytes(file.size)}</span><span class="node-badge">${file.label}</span>`;
+
+                const actionsEl = document.createElement('div');
+                actionsEl.className = 'file-actions';
+
+                const btnDown = document.createElement('button');
+                btnDown.className = 'btn-small';
+                btnDown.textContent = 'Скачать';
+                btnDown.onclick = () => downloadFile(file.nodeIndex, file.name);
+                actionsEl.appendChild(btnDown);
+
+                if (userRole === 'admin') {
+                    const btnDel = document.createElement('button');
+                    btnDel.className = 'btn-small btn-delete';
+                    btnDel.textContent = 'Удалить';
+                    btnDel.onclick = () => deleteFile(file.nodeIndex, file.name);
+                    actionsEl.appendChild(btnDel);
+                }
+
+                card.append(preview, nameEl, metaEl, actionsEl);
+                grid.appendChild(card);
+            });
+        }
+
+        document.querySelectorAll('.nav-item[data-filter]').forEach(item => {
+            item.addEventListener('click', () => {
+                document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+                item.classList.add('active');
+                currentFilter = item.dataset.filter;
+                renderFiles();
+            });
+        });
+
+        document.getElementById('searchInput').addEventListener('input', (e) => {
+            searchQuery = e.target.value;
+            renderFiles();
+        });
+
+        async function computeSHA256(file) {
+            const buffer = await file.arrayBuffer();
+            const hashBuffer = await crypto.subtle.digest('SHA-256', buffer);
+            const hashArray = Array.from(new Uint8Array(hashBuffer));
+            return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+
+        function formatBytes(bytes) {
+            if (!bytes) return '0 Б';
+            const k = 1024;
+            const sizes = ['Б', 'КБ', 'МБ', 'ГБ'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+        }
+
+        function getIconByName(name) {
+            const ext = name.split('.').pop().toLowerCase();
+            if (['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext)) return '🖼️';
+            if (['mp4', 'mkv', 'avi', 'mov', 'webm'].includes(ext)) return '🎬';
+            if (['mp3', 'wav', 'flac', 'ogg'].includes(ext)) return '🎵';
+            if (['zip', 'rar', '7z', 'tar', 'gz'].includes(ext)) return '📦';
+            if (['pdf'].includes(ext)) return '📕';
+            return '📄';
+        }
+
+        function showStatus(msg) {
+            const bar = document.getElementById('statusBar');
+            bar.textContent = msg;
+            bar.style.display = 'block';
+        }
+
+        function hideStatus() {
+            document.getElementById('statusBar').style.display = 'none';
+        }
+    </script>
+</body>
+</html>
