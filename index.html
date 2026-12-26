@@ -39,7 +39,8 @@
         .logo { font-size: 20px; font-weight: 700; color: var(--primary); display: flex; align-items: center; gap: 8px; padding-left: 8px; }
         .role-badge { font-size: 11px; padding: 3px 8px; border-radius: 6px; font-weight: 600; align-self: flex-start; margin-left: 8px; }
         .role-admin { background: #fef3c7; color: #b45309; }
-        .role-guest { background: #e0f2fe; color: #0369a1; }
+        .role-shared { background: #e0f2fe; color: #0369a1; }
+        .role-guest { background: #f1f5f9; color: #475569; }
         .upload-btn {
             background: var(--primary); color: white; border: none; padding: 14px 20px; border-radius: 12px;
             font-size: 15px; font-weight: 600; cursor: pointer; transition: background 0.2s;
@@ -97,7 +98,7 @@
     <div class="auth-overlay" id="authOverlay">
         <div class="auth-card">
             <div class="auth-title">☁️ CloudBox 300 ГБ</div>
-            <div class="auth-subtitle">Введите общий пароль или пароль администратора</div>
+            <div class="auth-subtitle">Введите пароль гостя, общий пароль или пароль администратора</div>
             <input type="password" class="auth-input" id="loginPasswordInput" placeholder="Пароль доступа..." onkeydown="if(event.key==='Enter') handleLogin()">
             <div class="auth-error" id="authError">Неверный пароль</div>
             <button class="upload-btn" id="loginBtn" onclick="handleLogin()">Войти в облако</button>
@@ -147,11 +148,15 @@
             <h3>🔑 Управление паролями облака</h3>
             <p style="font-size: 12px; color: var(--text-muted);">Новые пароли сохраняются на сервере и сразу применяются для всех устройств.</p>
             <div class="field-group">
-                <label>Общий пароль (для всех пользователей):</label>
+                <label>Гостевой пароль (только просмотр и скачивание):</label>
+                <input type="text" class="auth-input" id="newGuestPwd">
+            </div>
+            <div class="field-group">
+                <label>Общий пароль (загрузка + скачивание без удаления):</label>
                 <input type="text" class="auth-input" id="newSharedPwd">
             </div>
             <div class="field-group">
-                <label>Ваш личный пароль (администратор):</label>
+                <label>Ваш личный пароль (администратор — полный доступ):</label>
                 <input type="text" class="auth-input" id="newAdminPwd">
             </div>
             <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 8px;">
@@ -208,14 +213,27 @@
             document.getElementById('appWrapper').classList.add('unlocked');
             const badge = document.getElementById('roleBadge');
             const adminMenu = document.getElementById('adminPwdMenu');
+            const uploadBtn = document.getElementById('uploadBtn');
+            const dropZone = document.getElementById('dropZone');
+
             if (userRole === 'admin') {
                 badge.textContent = "👑 Администратор";
                 badge.className = "role-badge role-admin";
                 adminMenu.style.display = "flex";
-            } else {
+                uploadBtn.style.display = "block";
+                dropZone.style.display = "block";
+            } else if (userRole === 'shared') {
                 badge.textContent = "👥 Общий доступ";
+                badge.className = "role-badge role-shared";
+                adminMenu.style.display = "none";
+                uploadBtn.style.display = "block";
+                dropZone.style.display = "block";
+            } else {
+                badge.textContent = "👁️ Гость (только скачивание)";
                 badge.className = "role-badge role-guest";
                 adminMenu.style.display = "none";
+                uploadBtn.style.display = "none";
+                dropZone.style.display = "none";
             }
             syncAllAccounts();
         }
@@ -238,6 +256,7 @@
                 });
                 if (res.ok) {
                     const data = await res.json();
+                    document.getElementById('newGuestPwd').value = data.guest || "guest123";
                     document.getElementById('newSharedPwd').value = data.shared;
                     document.getElementById('newAdminPwd').value = data.admin;
                 }
@@ -250,6 +269,7 @@
         }
 
         async function savePasswordsToCloud() {
+            const newGuest = document.getElementById('newGuestPwd').value.trim();
             const newShared = document.getElementById('newSharedPwd').value.trim();
             const newAdmin = document.getElementById('newAdminPwd').value.trim();
             const btn = document.getElementById('savePwdBtn');
@@ -263,13 +283,13 @@
                         'Content-Type': 'application/json',
                         'X-Cloud-Password': sessionPassword
                     },
-                    body: JSON.stringify({ shared: newShared, admin: newAdmin })
+                    body: JSON.stringify({ guest: newGuest, shared: newShared, admin: newAdmin })
                 });
                 const data = await res.json();
                 if (!res.ok) throw new Error(data.error || "Ошибка");
                 sessionPassword = newAdmin;
                 closePasswordModal();
-                alert("Пароли успешно обновлены!");
+                alert("Все три пароля успешно обновлены!");
             } catch (err) {
                 alert(err.message);
             }
@@ -305,10 +325,11 @@
         dropZone.addEventListener('drop', (e) => {
             e.preventDefault();
             dropZone.classList.remove('dragover');
-            uploadFiles(e.dataTransfer.files);
+            if (userRole !== 'guest') uploadFiles(e.dataTransfer.files);
         });
 
         async function uploadFiles(fileList) {
+            if (userRole === 'guest') return;
             const files = Array.from(fileList);
             if (!files.length) return;
             document.getElementById('uploadBtn').disabled = true;
@@ -384,6 +405,7 @@
         }
 
         async function deleteFile(nodeIndex, filename) {
+            if (userRole !== 'admin') return;
             if (!confirm(`Удалить файл "${filename}"?`)) return;
             showStatus(`Удаление "${filename}"...`);
             try {
@@ -428,7 +450,7 @@
             });
 
             if (filtered.length === 0) {
-                grid.innerHTML = '<div class="empty-state">Файлы не найдены. Загрузите первый файл в облако!</div>';
+                grid.innerHTML = '<div class="empty-state">Файлы не найдены.</div>';
                 return;
             }
 
